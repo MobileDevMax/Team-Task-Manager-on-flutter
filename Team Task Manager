@@ -1,0 +1,154 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+class Task {
+  final String id;
+  final String title;
+  final String assignedTo;
+  bool isCompleted;
+
+  Task({
+    required this.id,
+    required this.title,
+    required this.assignedTo,
+    this.isCompleted = false,
+  });
+}
+
+class TasksProvider with ChangeNotifier {
+  final List<Task> _tasks = [];
+
+  List<Task> get tasks => List.unmodifiable(_tasks);
+
+  void addTask(String title, String assignedTo) {
+    final newTask = Task(
+      id: DateTime.now().toIso8601String(),
+      title: title,
+      assignedTo: assignedTo,
+    );
+    _tasks.add(newTask);
+    notifyListeners();
+  }
+
+  void toggleTaskCompletion(String id) {
+    final taskIndex = _tasks.indexWhere((task) => task.id == id);
+    if (taskIndex != -1) {
+      _tasks[taskIndex].isCompleted = !_tasks[taskIndex].isCompleted;
+      notifyListeners();
+    }
+  }
+
+  void removeTask(String id) {
+    _tasks.removeWhere((task) => task.id == id);
+    notifyListeners();
+  }
+}
+
+class TaskManagementScreen extends StatefulWidget {
+  @override
+  _TaskManagementScreenState createState() => _TaskManagementScreenState();
+}
+
+class _TaskManagementScreenState extends State<TaskManagementScreen> {
+  final _titleController = TextEditingController();
+  final _assignedToController = TextEditingController();
+
+  void _showAddTaskDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Add New Task'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleController,
+              decoration: InputDecoration(labelText: 'Task Title'),
+            ),
+            TextField(
+              controller: _assignedToController,
+              decoration: InputDecoration(labelText: 'Assigned To'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              _titleController.clear();
+              _assignedToController.clear();
+              Navigator.of(ctx).pop();
+            },
+            child: Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final title = _titleController.text.trim();
+              final assignedTo = _assignedToController.text.trim();
+              if (title.isEmpty || assignedTo.isEmpty) return; 
+
+              Provider.of<TasksProvider>(context, listen: false)
+                  .addTask(title, assignedTo);
+
+              _titleController.clear();
+              _assignedToController.clear();
+              Navigator.of(ctx).pop();
+            },
+            child: Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tasksProvider = Provider.of<TasksProvider>(context);
+    final tasks = tasksProvider.tasks;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Team Task Manager'),
+      ),
+      body: tasks.isEmpty
+          ? Center(child: Text('No tasks added yet.'))
+          : ListView.builder(
+              itemCount: tasks.length,
+              itemBuilder: (ctx, i) {
+                final task = tasks[i];
+                return ListTile(
+                  title: Text(
+                    task.title,
+                    style: TextStyle(
+                        decoration:
+                            task.isCompleted ? TextDecoration.lineThrough : null),
+                  ),
+                  subtitle: Text('Assigned to: ${task.assignedTo}'),
+                  trailing: Checkbox(
+                    value: task.isCompleted,
+                    onChanged: (_) => tasksProvider.toggleTaskCompletion(task.id),
+                  ),
+                  onLongPress: () => tasksProvider.removeTask(task.id),
+                );
+              },
+            ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _showAddTaskDialog(context),
+        child: Icon(Icons.add),
+        tooltip: 'Add Task',
+      ),
+    );
+  }
+}
+
+void main() {
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => TasksProvider(),
+      child: MaterialApp(
+        title: 'Team Task Manager',
+        theme: ThemeData(primarySwatch: Colors.blue),
+        home: TaskManagementScreen(),
+      ),
+    ),
+  );
+}
